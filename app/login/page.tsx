@@ -23,7 +23,7 @@ export default function LoginPage() {
 
       if (recoveryMode) {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: "https://whatsapp-marketing-saas-nine.vercel.app/reset-password",
+redirectTo: "https://whatsapp-marketing-saas-krzd.vercel.app/reset-password",
         });
 
         if (error) {
