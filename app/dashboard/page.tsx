@@ -17,7 +17,29 @@ export default function DashboardPage() {
       <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white p-5 md:block">
         <Link href="/" className="flex items-center gap-3 px-2 py-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-500 font-black text-white">W</span><span className="font-black">Woke <span className="text-orange-500">Connect</span></span></Link>
         <p className="mb-3 mt-10 px-3 text-xs font-bold uppercase tracking-wider text-slate-400">Espace de travail</p>
-        <nav className="space-y-1">{menu.map(({label,icon:Icon,active})=><div key={label} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold ${active?"bg-orange-50 text-orange-600":"text-slate-600"}`}><Icon size={18}/>{label}</div>)}</nav>
+       <nav className="space-y-1">
+  {menu.map(({ label, icon: Icon, active }) => {
+    const classes = `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold ${
+      active ? "bg-orange-50 text-orange-600" : "text-slate-600"
+    }`;
+
+    if (label === "Contacts") {
+      return (
+        <Link key={label} href="/contacts" className={classes}>
+          <Icon size={18} />
+          {label}
+        </Link>
+      );
+    }
+
+    return (
+      <div key={label} className={classes}>
+        <Icon size={18} />
+        {label}
+      </div>
+    );
+  })}
+</nav>
         <div className="absolute bottom-6 text-xs text-slate-400">Woke Connect · Version initiale</div>
       </aside>
       <section className="min-w-0 flex-1">
