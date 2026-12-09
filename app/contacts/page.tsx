@@ -2,87 +2,199 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent, type ChangeEvent } from "react";
+import { useEffect, useState, type FormEvent, type ChangeEvent } from "react";
+import { createClient } from "@/lib/supabase/client";
 import {
-  LayoutDashboard,
-  Contact,
-  Send,
-  MessageCircle,
-  ChartNoAxesCombined,
-  Users,
-  Settings,
-  LogOut,
-  Plus,
-  Search,
-  Upload,
-  Download,
-  X,
-  Trash2,
+  LayoutDashboard, Contact, Send, MessageCircle,
+  ChartNoAxesCombined, Users, Settings, LogOut,
+  Plus, Search, Upload, X, Trash2
 } from "lucide-react";
 
 type ContactItem = {
-  id: number;
-  name: string;
-  phone: string;
-  email: string;
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  phone_number: string;
+  email: string | null;
 };
 
 export default function ContactsPage() {
   const [contacts, setContacts] = useState<ContactItem[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
 
-  function handleAddContact(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  useEffect(() => {
+    loadContacts();
+  }, []);
 
-    const newContact = {
-      id: Date.now(),
-      name,
-      phone,
-      email,
-    };
+  async function loadContacts() {
+    setLoading(true);
+    setMessage("");
 
-    setContacts((previous) => [...previous, newContact]);
-    setName("");
-    setPhone("");
-    setEmail("");
-    setShowForm(false);
+    try {
+      const supabase = createClient();
+
+      const { data: { user }, error: authError } =
+        await supabase.auth.getUser();
+
+      if (authError || !user) {
+        setMessage("Veuillez vous connecter pour accéder aux contacts.");
+        return;
+      }
+
+      const { data: membership, error: membershipError } =
+        await supabase
+          .from("organization_members")
+          .select("organization_id")
+          .eq("user_id", user.id)
+          .single();
+
+      if (membershipError || !membership) {
+        setMessage("Impossible de retrouver votre organisation.");
+        return;
+      }
+
+      setOrganizationId(membership.organization_id);
+
+      const { data, error } = await supabase
+        .from("contacts")
+        .select("id, first_name, last_name, phone_number, email")
+        .eq("organization_id", membership.organization_id)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        setMessage("Erreur lors du chargement : " + error.message);
+        return;
+      }
+
+      setContacts(data || []);
+    } catch {
+      setMessage("Une erreur est survenue lors du chargement.");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  function handleImport(e: ChangeEvent<HTMLInputElement>) {
+  async function handleAddContact(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setSaving(true);
+    setMessage("");
+
+    try {
+      const supabase = createClient();
+
+      const { data, error } = await supabase
+        .from("contacts")
+        .insert({
+          organization_id: organizationId,
+          first_name: firstName.trim(),
+          last_name: lastName.trim() || null,
+          phone_number: phone.trim(),
+          email: email.trim() || null,
+          wa_opt_in: false,
+          source: "manual"
+        })
+        .select("id, first_name, last_name, phone_number, email")
+        .single();
+
+      if (error) {
+        setMessage("Erreur d'enregistrement : " + error.message);
+        return;
+      }
+
+      setContacts((previous) => [data, ...previous]);
+      setFirstName("");
+      setLastName("");
+      setPhone("");
+      setEmail("");
+      setShowForm(false);
+      setMessage("Contact enregistré avec succès.");
+    } catch {
+      setMessage("Impossible d'enregistrer ce contact.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleImport(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    file.text().then((content) => {
+    try {
+      const content = await file.text();
       const lines = content.split(/\r?\n/).filter((line) => line.trim());
-      const imported = lines.slice(1).map((line, index) => {
+
+      const imported = lines.slice(1).map((line) => {
         const columns = line.split(/[;,]/).map((value) =>
           value.trim().replace(/^"|"$/g, "")
         );
 
-        return {
-          id: Date.now() + index,
-          name: columns[0] || "",
-          phone: columns[1] || "",
-          email: columns[2] || "",
-        };
-      }).filter((contact) => contact.name && contact.phone);
+        const fullName = (columns[0] || "").trim();
+        const parts = fullName.split(/\s+/);
 
-      setContacts((previous) => [...previous, ...imported]);
+        return {
+          organization_id: organizationId,
+          first_name: parts[0] || "",
+          last_name: parts.slice(1).join(" ") || null,
+          phone_number: columns[1] || "",
+          email: columns[2] || null,
+          wa_opt_in: false,
+          source: "csv"
+        };
+      }).filter((contact) => contact.first_name && contact.phone_number);
+
+      if (imported.length === 0) {
+        setMessage("Aucun contact valide trouvé dans le fichier.");
+        return;
+      }
+
+      const supabase = createClient();
+      const { error } = await supabase.from("contacts").insert(imported);
+
+      if (error) {
+        setMessage("Erreur d'importation : " + error.message);
+        return;
+      }
+
+      setMessage(`${imported.length} contact(s) importé(s) avec succès.`);
+      await loadContacts();
+    } catch {
+      setMessage("Impossible de lire ou d'importer ce fichier.");
+    } finally {
       e.target.value = "";
-      alert(`${imported.length} contact(s) importé(s).`);
-    });
+    }
   }
 
-  function deleteContact(id: number) {
+  async function deleteContact(id: string) {
+    if (!window.confirm("Voulez-vous vraiment supprimer ce contact ?")) return;
+
+    const supabase = createClient();
+
+    const { error } = await supabase
+      .from("contacts")
+      .delete()
+      .eq("id", id)
+      .eq("organization_id", organizationId);
+
+    if (error) {
+      setMessage("Erreur de suppression : " + error.message);
+      return;
+    }
+
     setContacts((previous) => previous.filter((contact) => contact.id !== id));
+    setMessage("Contact supprimé.");
   }
 
   const filteredContacts = contacts.filter((contact) =>
-    `${contact.name} ${contact.phone} ${contact.email}`
+    `${contact.first_name || ""} ${contact.last_name || ""} ${contact.phone_number} ${contact.email || ""}`
       .toLowerCase()
       .includes(search.toLowerCase())
   );
@@ -144,13 +256,16 @@ export default function ContactsPage() {
               </p>
             </div>
 
-            <button
-              onClick={() => setShowForm(true)}
-              className="flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-3 text-sm font-bold text-white hover:bg-orange-600"
-            >
+            <button onClick={() => setShowForm(true)} className="flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-3 text-sm font-bold text-white hover:bg-orange-600">
               <Plus size={18} /> Ajouter un contact
             </button>
           </div>
+
+          {message && (
+            <p className="mt-5 rounded-xl bg-orange-50 p-4 text-sm text-slate-700">
+              {message}
+            </p>
+          )}
 
           <div className="mt-7 grid gap-4 sm:grid-cols-2">
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -192,10 +307,14 @@ export default function ContactsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredContacts.map((contact) => (
+                  {loading ? (
+                    <tr><td colSpan={4} className="px-3 py-14 text-center text-slate-500">Chargement des contacts...</td></tr>
+                  ) : filteredContacts.map((contact) => (
                     <tr key={contact.id} className="border-b border-slate-100">
-                      <td className="px-3 py-4 font-semibold text-slate-800">{contact.name}</td>
-                      <td className="px-3 py-4 text-slate-600">{contact.phone}</td>
+                      <td className="px-3 py-4 font-semibold text-slate-800">
+                        {[contact.first_name, contact.last_name].filter(Boolean).join(" ")}
+                      </td>
+                      <td className="px-3 py-4 text-slate-600">{contact.phone_number}</td>
                       <td className="px-3 py-4 text-slate-600">{contact.email || "—"}</td>
                       <td className="px-3 py-4 text-right">
                         <button onClick={() => deleteContact(contact.id)} className="rounded-lg p-2 text-red-500 hover:bg-red-50" title="Supprimer">
@@ -204,7 +323,7 @@ export default function ContactsPage() {
                       </td>
                     </tr>
                   ))}
-                  {filteredContacts.length === 0 && (
+                  {!loading && filteredContacts.length === 0 && (
                     <tr>
                       <td colSpan={4} className="px-3 py-14 text-center">
                         <Contact className="mx-auto text-slate-300" size={35} />
@@ -236,8 +355,12 @@ export default function ContactsPage() {
 
             <form onSubmit={handleAddContact} className="mt-6 space-y-4">
               <div>
-                <label className="mb-2 block text-sm font-semibold text-slate-700">Nom complet *</label>
-                <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Jean Kouassi" className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-orange-400" />
+                <label className="mb-2 block text-sm font-semibold text-slate-700">Prénom *</label>
+                <input required value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="Ex. Jean" className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-orange-400" />
+              </div>
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-slate-700">Nom</label>
+                <input value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="Ex. Kouassi" className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-orange-400" />
               </div>
               <div>
                 <label className="mb-2 block text-sm font-semibold text-slate-700">Numéro WhatsApp *</label>
@@ -247,8 +370,8 @@ export default function ContactsPage() {
                 <label className="mb-2 block text-sm font-semibold text-slate-700">Adresse e-mail</label>
                 <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Ex. contact@email.com" className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-orange-400" />
               </div>
-              <button type="submit" className="w-full rounded-xl bg-orange-500 px-4 py-3 font-bold text-white hover:bg-orange-600">
-                Enregistrer le contact
+              <button disabled={saving || !organizationId} type="submit" className="w-full rounded-xl bg-orange-500 px-4 py-3 font-bold text-white hover:bg-orange-600 disabled:opacity-50">
+                {saving ? "Enregistrement..." : "Enregistrer le contact"}
               </button>
             </form>
           </div>
