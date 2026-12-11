@@ -31,11 +31,18 @@ export async function GET(request: Request) {
 }
 
 // Réception et vérification des événements WhatsApp
+
 export async function POST(request: Request) {
   const appSecret = process.env.META_APP_SECRET;
   const signature = request.headers.get("x-hub-signature-256");
 
-  if (!appSecret || !signature) {
+  if (!appSecret) {
+    console.error("WEBHOOK_ERROR: META_APP_SECRET absent");
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  if (!signature) {
+    console.error("WEBHOOK_ERROR: Signature Meta absente");
     return new Response("Unauthorized", { status: 401 });
   }
 
@@ -54,19 +61,21 @@ export async function POST(request: Request) {
     receivedBuffer.length !== expectedBuffer.length ||
     !timingSafeEqual(receivedBuffer, expectedBuffer)
   ) {
+    console.error("WEBHOOK_ERROR: Signature Meta invalide");
     return new Response("Invalid signature", { status: 401 });
   }
 
   try {
     const body = JSON.parse(rawBody);
 
-    console.log("Événement WhatsApp reçu :", {
+    console.log("WHATSAPP_WEBHOOK_SUCCESS:", {
       object: body.object,
       entries: body.entry?.length ?? 0,
     });
 
     return Response.json({ success: true });
   } catch {
+    console.error("WEBHOOK_ERROR: JSON invalide");
     return new Response("Invalid JSON", { status: 400 });
   }
 }
