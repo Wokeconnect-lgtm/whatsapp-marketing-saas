@@ -183,7 +183,7 @@ export default function ConversationDetailPage() {
 
           <div className="border-t border-[#edf0f8] bg-white p-4">
             <p className="text-center text-xs text-slate-400">
-              La lecture des échanges est disponible. L'envoi de réponses sera ajouté à l'étape suivante.
+              La lecture des échanges est disponible. L’envoi de réponses sera ajouté à l’étape suivante.
             </p>
           </div>
 
