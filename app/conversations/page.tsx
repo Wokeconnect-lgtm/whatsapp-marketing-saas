@@ -1,6 +1,6 @@
 
 "use client";
-
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { MessageCircle, Search, RefreshCw } from "lucide-react";
@@ -137,10 +137,11 @@ export default function ConversationsPage() {
           ) : (
             <div className="divide-y divide-[#edf0f8]">
               {filteredConversations.map((conversation) => (
-                <div
-                  key={conversation.id}
-                  className="flex items-center gap-4 py-4"
-                >
+                <Link
+  href={`/conversations/${conversation.id}`}
+  key={conversation.id}
+  className="flex items-center gap-4 py-4 cursor-pointer hover:bg-[#f8faff] transition-colors"
+>
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#eeeeff] text-[#0000ff]">
                     <MessageCircle size={21} />
                   </div>
@@ -160,7 +161,7 @@ export default function ConversationsPage() {
                   <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#0000ff]">
                     {conversation.status === "open" ? "Ouverte" : conversation.status}
                   </span>
-                </div>
+                </Link>
               ))}
             </div>
           )}
