@@ -23,7 +23,7 @@ const menu = [
   { label: "Vue d’ensemble", icon: LayoutDashboard, active: true },
   { label: "Contacts", icon: Contact, href: "/contacts" },
   { label: "Campagnes", icon: Send },
-  { label: "Conversations", icon: MessageCircle },
+{ label: "Conversations", icon: MessageCircle, href: "/conversations" },
   { label: "Statistiques", icon: ChartNoAxesCombined },
   { label: "Équipe", icon: Users },
   { label: "Paramètres", icon: Settings },
