@@ -4,7 +4,12 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { ArrowLeft, RefreshCw, MessageCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  RefreshCw,
+  MessageCircle,
+  Send,
+} from "lucide-react";
 
 type Conversation = {
   id: string;
@@ -29,7 +34,11 @@ export default function ConversationDetailPage() {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [messageText, setMessageText] = useState("");
   const [error, setError] = useState("");
+  const [sendError, setSendError] = useState("");
+  const [success, setSuccess] = useState("");
 
   async function loadMessages() {
     setLoading(true);
@@ -57,12 +66,13 @@ export default function ConversationDetailPage() {
       return;
     }
 
-    const { data: conversationData, error: conversationError } = await supabase
-      .from("conversations")
-      .select("id, phone_number, status")
-      .eq("id", id)
-      .eq("organization_id", membership.organization_id)
-      .single();
+    const { data: conversationData, error: conversationError } =
+      await supabase
+        .from("conversations")
+        .select("id, phone_number, status")
+        .eq("id", id)
+        .eq("organization_id", membership.organization_id)
+        .single();
 
     if (conversationError || !conversationData) {
       setError("Cette conversation est introuvable.");
@@ -85,6 +95,50 @@ export default function ConversationDetailPage() {
     }
 
     setLoading(false);
+  }
+
+  async function handleSendMessage(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const text = messageText.trim();
+
+    if (!text || sending) return;
+
+    setSending(true);
+    setSendError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch("/api/whatsapp/send", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          conversationId: id,
+          message: text,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Impossible d'envoyer le message.");
+      }
+
+      setMessageText("");
+      setSuccess("Message envoyé avec succès.");
+
+      await loadMessages();
+    } catch (err) {
+      setSendError(
+        err instanceof Error
+          ? err.message
+          : "Une erreur est survenue pendant l'envoi."
+      );
+    } finally {
+      setSending(false);
+    }
   }
 
   useEffect(() => {
@@ -125,7 +179,8 @@ export default function ConversationDetailPage() {
 
             <button
               onClick={loadMessages}
-              className="flex items-center gap-2 rounded-xl border border-[#e5e9f5] px-3 py-2 text-sm font-semibold text-slate-700 hover:text-[#0000ff]"
+              disabled={loading}
+              className="flex items-center gap-2 rounded-xl border border-[#e5e9f5] px-3 py-2 text-sm font-semibold text-slate-700 hover:text-[#0000ff] disabled:opacity-50"
             >
               <RefreshCw size={16} />
               Actualiser
@@ -167,11 +222,13 @@ export default function ConversationDetailPage() {
                       {message.body || `Message de type : ${message.message_type}`}
                     </p>
 
-                    <p className={`mt-2 text-right text-[10px] ${
-                      message.direction === "outbound"
-                        ? "text-blue-100"
-                        : "text-slate-400"
-                    }`}>
+                    <p
+                      className={`mt-2 text-right text-[10px] ${
+                        message.direction === "outbound"
+                          ? "text-blue-100"
+                          : "text-slate-400"
+                      }`}
+                    >
                       {new Date(message.created_at).toLocaleString("fr-FR")}
                     </p>
                   </div>
@@ -182,9 +239,40 @@ export default function ConversationDetailPage() {
           </div>
 
           <div className="border-t border-[#edf0f8] bg-white p-4">
-            <p className="text-center text-xs text-slate-400">
-              La lecture des échanges est disponible. L’envoi de réponses sera ajouté à l’étape suivante.
+
+            {sendError && (
+              <p className="mb-3 text-sm text-red-600">{sendError}</p>
+            )}
+
+            {success && (
+              <p className="mb-3 text-sm text-green-600">{success}</p>
+            )}
+
+            <form onSubmit={handleSendMessage} className="flex items-end gap-3">
+              <textarea
+                value={messageText}
+                onChange={(event) => setMessageText(event.target.value)}
+                placeholder="Écrivez votre réponse..."
+                rows={2}
+                maxLength={4096}
+                disabled={sending}
+                className="min-h-[52px] flex-1 resize-none rounded-xl border border-[#e5e9f5] bg-[#f8faff] px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-[#0000ff] disabled:opacity-60"
+              />
+
+              <button
+                type="submit"
+                disabled={!messageText.trim() || sending}
+                className="flex h-[52px] items-center justify-center gap-2 rounded-xl bg-[#0000ff] px-5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Send size={17} />
+                {sending ? "Envoi..." : "Envoyer"}
+              </button>
+            </form>
+
+            <p className="mt-2 text-xs text-slate-400">
+              Les réponses sont envoyées directement via WhatsApp.
             </p>
+
           </div>
 
         </div>
